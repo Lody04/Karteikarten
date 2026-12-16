@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Karteikarten</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3b5bdb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Karteikarten">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6b66;--ac:#3b5bdb;--bd:#e2e0d8;--r1:#e03131;--r2:#f08c00;--r3:#2f9e44;--r4:#1971c2;--ok:#2f9e44;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17171a;--card:#232328;--tx:#efeee9;--mut:#9a9a93;--ac:#7c93f5;--bd:#38383f;--ok:#69db7c}}
+:root[data-theme="dark"]{--bg:#17171a;--card:#232328;--tx:#efeee9;--mut:#9a9a93;--ac:#7c93f5;--bd:#38383f;--ok:#69db7c}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:12px 16px 24px}
+h1{font-size:24px;margin:8px 0 16px}h2{font-size:18px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mut{color:var(--mut);font-size:14px}
+button,select,input,textarea{font:inherit;color:var(--tx)}
+button{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+button.big{width:100%;padding:14px;font-weight:600}
+button.d{color:var(--r1)}
+input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px;margin:4px 0 10px}
+textarea{min-height:170px;resize:vertical}
+.back{background:none;border:none;padding:6px 0;color:var(--ac)}
+.badges span{display:inline-block;background:var(--bg);border:1px solid var(--bd);border-radius:20px;padding:2px 10px;margin:4px 6px 0 0;font-size:13px}
+.flash{min-height:220px;display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:20px;white-space:pre-wrap}
+.flash .a{border-top:1px solid var(--bd);margin-top:16px;padding-top:16px;color:var(--ac)}
+.grades{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grades button{padding:12px 2px;font-weight:600;color:#fff;border:none;font-size:14px}
+.grades small{display:block;font-weight:400;opacity:.9;font-size:11px}
+.g1{background:var(--r1)}.g2{background:var(--r2)}.g3{background:var(--r3)}.g4{background:var(--r4)}
+.bar{height:6px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0 14px}.bar i{display:block;height:100%;background:var(--ac)}
+pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px;font-size:13px;user-select:all}
+.st{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;min-height:20px}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block;flex:none}
+.st.ok i{background:var(--ok)}.st.wait i{background:var(--r2)}.st.bad i{background:var(--r1)}
+</style>
+</head>
+<body>
+<div class="wrap"><div id="st" class="st"></div><main id="app"></main></div>
+<script>
+var KEY="karteikarten-v1",DAY=864e5,mem=null;
+function load(){try{var s=localStorage.getItem(KEY);if(s)return JSON.parse(s)}catch(e){}return mem||{sets:[]}}
+var S=load();S.folders=S.folders||[];S.sets=S.sets||[];S.del=S.del||{};S.dq=S.dq||{};
+function saveLocal(){mem=S;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+var V={v:"home",id:null},Q=[],cur=null,shown=false,total=0,done=0;
+var PROMPT="Erstelle mir Karteikarten zu [THEMA]. Gib sie ausschließlich als Liste aus, eine Karte pro Zeile, im Format:\nFrage;Antwort\nKeine Nummerierung, keine Einleitung, kein Markdown.";
+var PACK=[["1: Definitionen und Entwicklung", "Was ist das Gestationsalter?;Schwangerschaftsdauer vom 1. Tag der letzten normalen Regelblutung der Mutter bis zur Geburt des Kindes, normal ca. 280 Tage.\nWie ist ein Frühgeborenes definiert?;Gestationsalter \u003c260 Tage bzw. \u003c37 vollendete SSW.\nWie ist ein reifes Neugeborenes definiert?;Gestationsalter 260–293 Tage, vollendete 37. bis Ende der 41. SSW.\nWie ist ein übertragenes Neugeborenes definiert?;Gestationsalter >293 Tage, also 42. SSW und mehr.\nWas ist ein hypotrophes Neugeborenes (SGA)?;Geburtsgewicht \u003c10. Perzentile bezogen auf das Gestationsalter (SGA = small for gestational age).\nWas ist ein eutrophes Neugeborenes (AGA)?;Geburtsgewicht 10.–90. Perzentile bezogen auf das Gestationsalter (AGA = appropriate for gestational age).\nWas ist ein hypertrophes Neugeborenes (LGA)?;Geburtsgewicht >90. Perzentile bezogen auf das Gestationsalter (LGA = large for gestational age).\nWelche Wochen umfassen die drei Trimester?;Erstes Trimester: 1.–12. Woche. Zweites Trimester: 13.–27. Woche. Drittes Trimester: 28. Woche bis zur Geburt.\nWas geschieht bei Befruchtung und Implantation?;Nach der Befruchtung entsteht die Zygote, die sich teilt und zur Blastozyste entwickelt. Diese nistet sich ins Endometrium ein. Entscheidend für den Sitz der Schwangerschaft und die Bildung der Plazenta.\nWann findet die Organogenese statt und was passiert dabei?;Von der 3. bis zur 8. Woche. Die drei Keimblätter entwickeln sich zu verschiedenen Organen und Strukturen.\nWelche Strukturen gehen aus dem Ektoderm hervor?;Zentrales und peripheres Nervensystem sowie die Haut.\nWelche Strukturen gehen aus dem Mesoderm hervor?;Herz, Muskeln, Skelett, Nieren und Geschlechtsorgane.\nWelche Strukturen gehen aus dem Endoderm hervor?;Verdauungsorgane, Leber und Lunge.\nWas entsteht durch die Neurulation?;Das Neuralrohr, aus dem das zentrale Nervensystem hervorgeht.\nAb wann ist das Herz des Embryos funktionsfähig?;Ab der 6. Woche, es beginnt zu schlagen.\nWas ist bis zur 8. Woche (Morphogenese) sichtbar?;Die Grundstrukturen des Körpers inklusive Arm- und Beinanlagen. Das Gesicht nimmt Form an, erste Augen- und Ohranlagen sind erkennbar.\nWarum ist das Fehlgeburtsrisiko in der Frühphase erhöht?;Häufig wegen Chromosomenanomalien oder anderer genetischer Defekte.\nWas ist der Schwerpunkt im zweiten Trimester ab der 13. Woche?;Wachstum des bereits angelegten Körpers. Deutliche Gewichtszunahme durch bessere Plazentafunktion (Nährstoffversorgung).\nWie reifen die Organe im zweiten Trimester?;Die Organe reifen weiter, besonders die Lunge. Am Ende des Trimesters beginnt der Fötus Fruchtwasser zu schlucken und Urin auszuscheiden, was zur Fruchtwasserproduktion beiträgt.\nWas ist das Quickening?;Die ersten Bewegungen des Kindes, die die Mutter ab der 16. Woche wahrnimmt.\nWelche Reflexe entwickelt der Fötus im zweiten Trimester?;Unter anderem Greifen und Saugbewegungen.\nAb wann reagiert der Fötus auf Geräusche von außen?;Ab der 20. Woche werden verschiedene Sinne aktiv, der Fötus reagiert auf Geräusche der Außenwelt.\nAb wann kann das Geschlecht oft per Ultraschall bestimmt werden?;Ab der 18. bis 20. Woche (genitale Differenzierung im zweiten Trimester).\nWas passiert im dritten Trimester mit den Organsystemen?;Entscheidende Reifung der Organe. Die Lunge entwickelt sich vollständig, Gehirn und ZNS reifen sehr aktiv aus.\nWelche Position nimmt der Fötus im dritten Trimester normalerweise ein?;Die cephale Position (Kopf nach unten), ideal für die Geburt.\nWozu dient das Unterhautfett, das der Fötus im dritten Trimester bildet?;Es ist wichtig für die Thermoregulation nach der Geburt und unterstützt eine stabile Körpertemperatur.\nWas passiert immunologisch im dritten Trimester?;Ab der 36. Woche werden maternale Antikörper passiv über die Plazenta übertragen. Das schützt das Neugeborene in den ersten Lebensmonaten vor Infektionen.\nWie entwickelt sich die Psychomotorik im dritten Trimester?;Ausgeprägte Bewegungsmuster, Reaktionen auf Reize wie Licht und Geräusche. Zwischen der 28. und 40. Woche ist ein ausgeprägtes Schlaf-Wach-Muster beobachtbar."], ["2: Geburtsvorgang", "Welche Fragen gehören zur Geburtsanamnese?;Lage vor der Geburt. Wann ist das Baby ins Becken eingetreten? Wie lange dauerte es ab Beckeneintritt bis zur Geburt? Geburtsverletzungen?\nWelche Geburtsverletzungen werden in der Geburtsanamnese erfragt?;Kephalhämatom, Caput succedaneum, Claviculafraktur, Schulterdystokie.\nWas ist ein Caput succedaneum?;Schwellung der Kopfhaut selbst ohne Blutung unter dem Schädelknochen.\nWas ist ein Kephalhämatom?;Blutansammlung zwischen Periost und Schädelknochen, meist nach Verletzung von Gefäßen unter der Geburt.\nWas verursacht ein Caput succedaneum?;Anhaltender Druck auf den kindlichen Kopf durch den geöffneten Muttermund oder die Scheidenwand. Zange oder Saugglocke erhöhen die Wahrscheinlichkeit.\nWas verursacht ein Kephalhämatom?;Gefäße, die unter der Geburt beschädigt werden, z. B. bei schwieriger Geburt, Zange oder Vakuumextraktion.\nWie unterscheiden sich Caput succedaneum und Kephalhämatom in der Lokalisation?;Caput: überschreitet Nahtlinien, nicht scharf begrenzt. Kephalhämatom: durch Nähte begrenzt, entwickelt sich allmählich, harter Rand.\nWie unterscheiden sich Caput succedaneum und Kephalhämatom im Verlauf?;Caput: bei Geburt am größten, bildet sich innerhalb von ca. 48 Stunden zurück. Kephalhämatom: wird nach der Geburt größer, verschwindet innerhalb von 6–8 Monaten.\nWie unterscheiden sich Caput und Kephalhämatom bezüglich Schädelfraktur?;Caput: in der Regel keine Fraktur. Kephalhämatom: möglicherweise darunterliegende Schädelfraktur.\nWie werden Caput succedaneum und Kephalhämatom behandelt?;Caput: verschwindet fast immer innerhalb weniger Tage von selbst (bei Ikterus ggf. Lichttherapie). Kephalhämatom: wird vom Körper resorbiert, heilt innerhalb von Monaten, bei Komplikationen ggf. Drainage.\nWelche Symptome hat ein Caput succedaneum?;Schwellung im betroffenen Bereich, Hämatom der Kopfhaut, verstärktes Molding (Verformung) des Kopfes, ggf. Neugeborenenikterus.\nWas ist Synklitismus?;Normale, achsengerechte Einstellung des kindlichen Kopfes beim Eintritt ins kleine Becken. Die Sagittalnaht liegt in Beckenmitte zwischen Symphyse und Promontorium.\nWas ist Asynklitismus?;Quergestellte Sagittalnaht beim Eintritt des Kopfes ins Becken (anterior oder posterior)."], ["3: Fetale Zirkulation und Anpassung", "Welchen Weg nimmt das sauerstoff- und nährstoffreiche Blut in der fetalen Zirkulation?;Von der Mutter über die Plazenta und die 1 Vena umbilicalis zum Kind. Die Lunge wird noch nicht genutzt.\nWie kommt das sauerstoffarme Blut zurück zur Mutter?;Über die 2 Arteriae umbilicales.\nWelche drei Besonderheiten hat die fetale Zirkulation?;Ductus venosus, Foramen ovale, Ductus arteriosus.\nWas bewirkt der Ductus venosus?;Er umgeht die Leber, damit nicht alle Nährstoffe dort sofort verbraucht werden.\nWas bewirkt das Foramen ovale?;Es umgeht die Lunge, das Blut geht sofort in den Kreislauf (u. a. rechter Arm und Gehirn).\nWas bewirkt der Ductus arteriosus?;Blut, das in Richtung Lunge fließt, gelangt über die Aorta in den Körper.\nWas wird nach der Geburt aus den fetalen Verbindungen (Post Transition Circulation)?;Foramen ovale schließt sich, Ductus arteriosus wird zum Ligamentum arteriosum, Vena umbilicalis zum Ligamentum teres hepatis, Arteriae umbilicales zum Ligamentum umbilicale mediale.\nWelche Funktionen muss das Neugeborene nach der Geburt zusätzlich übernehmen?;Atmung, Temperaturregulierung, Nahrungsaufnahme, Entgiftung, Immunabwehr, Regulation des Flüssigkeitshaushaltes.\nWas kann bei der Geburt alles schiefgehen?;Plazentalösung, Uterusruptur, Nabelschnurumschlingung, Schulterdystokie, respiratorische Anpassungsstörung, Hypoglykämie, Hypothermie."], ["4: Untersuchung eines Säuglings", "Wann findet die U1 statt und wer kann sie durchführen?;10–15 Minuten nach der Geburt, durch Hebamme, Geburtshelfer oder Pädiater.\nWas gehört zur U1?;Messung des Kindes, 1. Gabe Vitamin K (2 mg oral), ggf. Bilirubin-Check und Blutgruppentestung, Einschätzung von Zustand, Reifegrad und Hautkolorit, Geburtsverletzungen und Fehlbildungen.\nWelche Strukturen werden bei der U1 untersucht?;Fontanelle, Rachen, Schlüsselbeine, Pulse in Axillae und Leisten, Genitale, Anus und Rücken, Finger und Zehen.\nWann findet die U2 statt?;Ab der 48. Lebensstunde.\nWelche Untersuchungen gehören zur U2?;Pulsoxymetriescreening, Hörtest, Stoffwechselscreening, Bilirubin-Check, ggf. Hüftultraschall, Anamnese, klinische Untersuchung und 2. Gabe Vitamin K.\nWelcher Wert ist beim Pulsoxymetriescreening das Mindestziel?;>95 %, sonst folgt eine Echokardiographie.\nWelche Fragen umfasst die U2-Anamnese?;Wie geht es Mutter und Baby? Trinkverhalten (Muttermilch oder Formula, Stillprobleme)? Urin und Stuhlgang (Farbe)? Herzerkrankungen in der Familie? Hüftprobleme bei Verwandten 1. Grades? Auffälligkeiten in der Pränataldiagnostik? Kinderarzt vorhanden?\nWie ist der Ablauf der U2-Untersuchung (Teil 1)?;Fontanelle und Schädelnähte, Ohren, Brückner-Test, Gaumen (hart und weich), Claviculae, Hände mit Greifreflex und Pulse in Axillae, Auskultation von Herz, Lunge und Abdomen.\nWie ist der Ablauf der U2-Untersuchung (Teil 2)?;Palpation Abdomen, Leistenpulse, Hoden deszendiert? Genital eindeutig zuordenbar? Anus in situ? Füße mit Greifreflex und Babinski-Reflex, Rücken und Hüfte, Testung der Reflexe.\nWelche Reflexe werden in der Präsentation per Video gezeigt?;Greifreflex, Babinski-Reflex, Galant-Reflex, Moro-Reflex.\nWelche Themen gehören zur Aufklärung bei der U2?;Gesunder Schlaf (Vorbeugung plötzlicher Kindstod), Prävention des Schütteltraumas, Erklärung des U-Heftes, Empfehlungen zum Bilirubin-Wert, Vitamin-D-Prophylaxe ab 8. Lebenstag (+ Fluorid)."], ["5: Extremfrühgeborene", "Was gilt in der Grauzone der Lebensfähigkeit für die Entscheidung?;Gestationsalter, Schätzgewicht und Prognose sind ungenau. Gerade in Grenzfällen hat die Berücksichtigung der Wertvorstellungen der Eltern besondere Bedeutung.\nWie ist die Grauzone der Lebensfähigkeit schematisch dargestellt?;Nach Gestationsalter (\u003c22+0, 22+0–22+6, 23+0–23+6, 24+0–24+6, ≥25+0) und Gewicht (\u003c400 g oder ≥400 g). Grenzfälle liegen v. a. zwischen 22+0 und 24+6 SSW.\nWas gehört zum Perinatalzentrum Level 1 (Versorgungsstufe 1)?;Frühgeborene \u003c1250 g oder \u003c29+0 SSW, Drillinge \u003c33+0 SSW oder Mehrlinge, angeborene Fehlbildungen.\nWas gehört zum Perinatalzentrum Level 2 (Versorgungsstufe 2)?;Frühgeborene mit 1250–1499 g oder 29+0–31+6 SSW, Schwangere mit schweren schwangerschaftsassoziierten Erkrankungen, Schwangere mit insulinpflichtigem Diabetes mit absehbarer Gefährdung des Fetus.\nWas gehört zum Perinatalen Schwerpunkt (Versorgungsstufe 3)?;Mind. 1500 g oder 32+0–35+6 SSW, Wachstumsretardierung 3.–10. Perzentile, Schwangere mit insulinpflichtigem Diabetes ohne absehbare Gefährdung des Fetus.\nWas gehört zur Geburtsklinik (Versorgungsstufe 4)?;Ab 36+0 SSW ohne zu erwartende Komplikation.\nWelche mütterlichen Gründe gibt es für eine frühzeitige Geburt?;(Prä)Eklampsie, vorzeitige Wehentätigkeit mit Zervixinsuffizienz, vorzeitiger Blasensprung.\nWelche kindlichen Gründe gibt es für eine frühzeitige Geburt?;IUGR, feto-fetales Transfusionssyndrom, fetale Bradykardien."], ["6: Krankheitsbilder bei Frühgeborenen", "Wozu wird bei Frühgeborenen Coffein gegeben?;Zur Therapie von Apnoen.\nMit welchem Verfahren wird das Gehirn von Frühgeborenen untersucht?;Mit Schädelsonographie (Ultraschall), darin lassen sich z. B. Hirnblutungen darstellen.\nWas ist die nekrotisierende Enterokolitis (NEC)?;Entzündliche Darmerkrankung, die v. a. Frühgeborene betrifft. Absoluter Notfall.\nWie wird die Pathophysiologie der NEC vermutet?;Pathophysiologie nicht eindeutig geklärt. Vermutlich erst Schädigung der Darmwand durch Ischämie, dann Invasion durch Bakterien, dann Entzündung.\nWie wird die NEC behandelt?;Nüchtern, Magensonde zur Entlastung, antibiotische Therapie, ggf. OP mit Resektion der betroffenen Segmente.\nWas ist die Retinopathia praematurorum (ROP)?;Netzhauterkrankung bei Frühgeborenen.\nWie entsteht die Retinopathia praematurorum?;Die Netzhaut ist in der Schwangerschaft physiologisch hypoxisch, was das Gefäßwachstum anregt. Viel Sauerstoff (z. B. Beatmung) in der vulnerablen Phase stoppt erst das Gefäßwachstum, nach 6–8 Wochen folgt unkontrolliertes Wachstum mit Gefahr von Netzhautablösung und Erblindung.\nWie wird die ROP therapiert?;Injektion eines Antikörpers oder Laserbehandlung.\nWas ist die bronchopulmonale Dysplasie (BPD)?;Lungenerkrankung, definiert durch anhaltenden Sauerstoffbedarf über die Neugeborenenperiode hinaus.\nWas löst eine bronchopulmonale Dysplasie aus?;Schädigung der Lunge, z. B. durch intensive Beatmung, Mekoniumaspiration oder Pneumonien.\nWie ist die Prognose der BPD?;Die meisten Kinder wachsen aus dem Sauerstoffbedarf heraus, sind aber im Verlauf anfälliger für Atemwegserkrankungen."], ["7: APGAR, Atemnotsyndrom und Ikterus", "Was bedeutet das Kürzel APGAR?;Appearance (Hautfarbe), Pulse (Puls), Grimace (Reflexe), Activity (Muskeltonus), Respiration (Atmung).\nWie wird die Appearance im APGAR-Score bewertet?;0 Punkte: blau oder blass am ganzen Körper. 1 Punkt: rosa Körper, blaue Extremitäten (Akrozyanose). 2 Punkte: rosa Körper.\nWie wird der Puls im APGAR-Score bewertet?;0 Punkte: kein Puls. 1 Punkt: \u003c100/min. 2 Punkte: >100/min.\nWie wird die Grimace (Reflexe) im APGAR-Score bewertet?;0 Punkte: keine Reaktion (schlaff). 1 Punkt: minimale Reaktion auf Stimulation. 2 Punkte: prompte Reaktion (Niesen, Schreien, Wegziehen).\nWie wird die Activity (Muskeltonus) im APGAR-Score bewertet?;0 Punkte: keine Bewegung, schlaff. 1 Punkt: Arme und Beine gebeugt. 2 Punkte: aktive Bewegung.\nWie wird die Respiration im APGAR-Score bewertet?;0 Punkte: keine Atmung. 1 Punkt: schwach oder unregelmäßig. 2 Punkte: kräftiges Schreien.\nWie wird der Gesamtscore des APGAR interpretiert?;0–3 Punkte: schwer deprimiert. 4–6 Punkte: mäßig deprimiert. 7–10 Punkte: ausgezeichneter Zustand.\nWas ist das Atemnotsyndrom (RDS)?;Unfähigkeit der unreifen Lunge zu früh geborener Kinder, als Gasaustauschorgan zu funktionieren.\nWelche Symptome hat das Atemnotsyndrom?;Progredientes respiratorisches Versagen mit Tachydyspnoe, Einziehungen, Nasenflügeln und Stöhnatmung.\nWie wird das Atemnotsyndrom verhindert und behandelt?;Verhinderung der Frühgeburtlichkeit, pränatal Betamethason, postnatal CPAP und ggf. Surfactant.\nWodurch unterscheiden sich physiologischer und pathologischer Ikterus?;Physiologisch: nicht therapiebedürftig, keine Pathologie. Pathologisch: fototherapiepflichtig oder mit zugrunde liegender Pathologie.\nWarum entsteht der physiologische Ikterus?;Umbau von fetalem zu adultem Hämoglobin, die Leber beginnt erst langsam zu arbeiten.\nWoran sollte man bei Ikterus differenzialdiagnostisch denken?;Hämolyse bei Blutgruppeninkompatibilität, Cholestase.\nWas ist ein Icterus praecox?;Gesamt-Serum-Bilirubin >7 mg/dl (>120 µmol/l) innerhalb der ersten 24 Lebensstunden.\nWas ist ein Icterus gravis?;Gesamt-Serum-Bilirubin >18 mg/dl (>300 µmol/l).\nWas ist ein Icterus prolongatus?;Erhöhtes Gesamt-Serum-Bilirubin nach dem 10. Lebenstag.\nWas sind häufige Ursachen eines Icterus praecox?;Neugeborenensepsis, hämolytische Erkrankungen (Morbus haemolyticus neonatorum bei AB0- oder Rhesusinkompatibilität, G6PD-Mangel, hereditäre Sphärozytose oder Elliptozytose, Pyruvatkinasemangel).\nWas sind häufige Ursachen eines Icterus gravis?;Physiologische Hyperbilirubinämie, Muttermilchikterus, Resorption von Hämatomen (subgaleatisches Hämatom oder Kephalhämatom), Neugeborenensepsis, hämolytische Erkrankungen, Hyperbilirubinämie-Syndrome (Crigler-Najjar, Morbus Meulengracht).\nWas sind häufige Ursachen eines Icterus prolongatus?;Muttermilchikterus, konnatale Hypothyreose, Galactosämie, neonatale Cholestase, Neugeborenensepsis, hämolytische Erkrankungen, Hyperbilirubinämie-Syndrome (Crigler-Najjar, Morbus Meulengracht).\nWann wird eine Fototherapie eingesetzt?;Bei pathologischem Ikterus, also bei fototherapiepflichtigem Bilirubin oder zugrunde liegender Pathologie."], ["8: Reifgeborene", "Wie ist eine Hypoglykämie beim Neugeborenen definiert?;Blutzucker unter 45 mg/dl.\nWas sind Ursachen einer neonatalen Hypoglykämie?;Zu wenig Glukosezufuhr (nicht frühzeitig angelegt, kein Colostrum) oder erhöhter Glukoseumsatz (Temperaturerhaltung, Atemanstrengung, Stress).\nWie zeigt sich eine neonatale Hypoglykämie?;Zunächst asymptomatisch, dann Unruhe, Zittrigkeit und muskuläre Hypertonie bis hin zu neonatalen Krampfanfällen.\nWie wird eine neonatale Hypoglykämie behandelt?;Konservativ: warm halten, Stress reduzieren, Nahrung anbieten (ggf. Formula). Sonst intravenöse Glukosesubstitution.\nWie ist eine Hypothermie beim Neugeborenen definiert?;Körpertemperatur \u003c36,5 °C.\nWelche Ursachen hat eine Hypothermie beim Neugeborenen?;Unreife Haut, ungenügende Umgebungswärme, Erkrankungen wie Infektionen oder Atemnotsyndrom.\nWelche Symptome hat eine Hypothermie beim Neugeborenen?;Kalte Extremitäten, Zyanose, reduzierte Aktivität, Atemveränderungen.\nWie wird eine Hypothermie beim Neugeborenen behandelt?;Abtrocknen, Wärmelampe, Inkubator, Haut-zu-Haut-Kontakt, regelmäßige Kontrollen."], ["9: Journal Club und Critical Appraisal", "Was ist ein Journal Club?;Eine Gruppe Menschen mit gleichem Interesse, die sich regelmäßig trifft, um (neue) wissenschaftliche Texte zu diskutieren.\nWer führte den Journal Club ein und mit welchem Konzept?;Einigen Quellen zufolge Sir William Osler 1875. Konzept: Erlerntes Wissen auf Patientenfälle bezogen anwenden.\nWie läuft die Vorbereitung auf einen Journal Club ab?;Der wissenschaftliche Text wird meist zuhause gelesen und ein Critical Appraisal durchgeführt.\nWas geschieht beim Treffen eines Journal Clubs?;Unklarheiten und Argumente des wissenschaftlichen Textes werden diskutiert.\nWelche Fragen beantwortet ein Critical Appraisal?;Erfüllt die Studie die wissenschaftlichen Kriterien? Was sind die Ergebnisse und kann man sie auf die eigenen PatientInnen beziehen? Hilft die Studie, meine Frage zu beantworten?\nWelche Hilfsmittel gibt es für das Critical Appraisal?;Verschiedene anerkannte Fragebögen je nach Studiendesign, z. B. CASP-Checklisten.\nWas versteht man unter statistischer Power (Teststärke)?;Die Fähigkeit eines Tests, einen signifikanten Unterschied aufzudecken, wenn dieser wirklich vorhanden ist. Also die Nullhypothese zu verwerfen bzw. die Alternativhypothese zu bestätigen."], ["10: Studien", "Wie lautet der Titel der Studie von Cerritelli et al. 2015?;A Multicenter, Randomized, Controlled Trial of Osteopathic Manipulative Treatment on Preterms (PLoS ONE).\nWelcher Studientyp ist die Studie von Cerritelli 2015?;Randomisierte kontrollierte Studie (RCT), single blinded.\nWelche Teilnehmer wurden in der Cerritelli-Studie 2015 eingeschlossen?;Kinder, geboren in der 29.–37. SSW, ohne Fehlbildungen, mit Einwilligung, aus drei verschiedenen Zentren.\nWie sahen Interventions- und Kontrollgruppe bei Cerritelli 2015 aus?;Intervention: OMT-Untersuchung plus Behandlung. Kontrolle: OMT-Untersuchung plus Hände im Inkubator.\nWer war bei Cerritelli 2015 verblindet?;Das NICU-Personal.\nWelche Ziele (Aims) hatte die Studie von Cerritelli 2015?;Reduziert OMT die Aufenthaltsdauer (LOS) auch in einer großen Kohorte? Reduziert OMT die täglichen Kosten und erhöht die tägliche Gewichtszunahme?\nWie groß war die Stichprobe bei Cerritelli 2015?;Gesamt n = 695 (Intervention n = 352, Kontrolle n = 343). Laut Berechnung wären 333 pro Gruppe nötig gewesen.\nWelche statistischen Parameter nutzte Cerritelli 2015?;Effektgröße 0,3, Power 90 %, alpha-Level 0,01.\nWas waren die wichtigsten Ergebnisse von Cerritelli 2015?;Aufenthaltsdauer im Mittel um 4 Tage kürzer, durchschnittliche Netto-Einsparung von 1600 € pro Kind. Je früher geboren, desto effektiver war OMT. Kein signifikanter Einfluss auf die Gewichtszunahme, keine Komplikationen beobachtet.\nWie lautet der Titel der Studie von Cerritelli et al. 2013?;Effect of Osteopathic Manipulative Treatment on Length of Stay in a Population of Preterm Infants (BMC Pediatrics 2013).\nWelcher Studientyp ist die Studie von Cerritelli 2013?;Randomisierte kontrollierte Studie (RCT), single blinded.\nWer war bei Cerritelli 2013 beteiligt und was wurde verglichen?;Neugeborene in Inkubatoren oder Betten. Osteopathische manuelle Behandlung (OMT) versus Kontrollgruppe. Die Osteopathen waren sich des Studiendesigns und der Ergebnisse nicht bewusst.\nWelche Stichprobe und Statistik hatte Cerritelli 2013?;Gesamt n = 110 (je 55 pro Gruppe), Effektgröße 0,6, Power 80 %, alpha-Level 0,05.\nWie unterscheiden sich Cerritelli 2013 und 2015 in Stichprobe und Statistik?;2013: n = 110, Effektgröße 0,6, Power 80 %, alpha 0,05. 2015: n = 695, Effektgröße 0,3, Power 90 %, alpha 0,01.\nWorum geht es in der Studie von Manzotti et al. 2020?;RCT zu osteopathischer Behandlung versus statischer Berührung bei Frühgeborenen. Untersucht wurden Herzfrequenz und Sauerstoffsättigung.\nWorum geht es in der Arbeit von Posadzki et al. 2022?;Aktualisiertes systematisches Review mit Metaanalyse zur osteopathischen manuellen Behandlung bei pädiatrischen Erkrankungen.\nWelche weiteren neonatologischen Themen werden in der Präsentation genannt?;Mekoniumpfropfsyndrom, fokale intestinale Perforation, Hüftdysplasie, kongenitale Herzerkrankungen, Fehlbildungen."]];
+
+/* ---------- Speichern: Gerät + Claude-Konto ---------- */
+var CL={col:null,ready:false,state:"local",msg:""},PJ={},PENDING=null,busy=false,retryT=null;
+function docsNow(){var m={};
+  S.folders.forEach(function(f){m["f_"+f.id]={o:f,b:{k:"f",name:f.name}}});
+  S.sets.forEach(function(s){m["s_"+s.id]={o:s,b:{k:"s",name:s.name,fid:s.fid||null,cards:s.cards}}});return m}
+function initPJ(){PJ={};var m=docsNow();for(var k in m)PJ[k]=JSON.stringify(m[k].b)}
+S.folders.forEach(function(f){if(!f.u)f.u=1});S.sets.forEach(function(s){if(!s.u)s.u=1});
+initPJ();
+function save(){
+  var now=Date.now(),m=docsNow(),k;
+  for(k in m){var j=JSON.stringify(m[k].b);if(PJ[k]!==j){PJ[k]=j;m[k].o.u=now;S.dq[k]=1;delete S.del[k]}}
+  for(k in PJ){if(!m[k]){delete PJ[k];S.del[k]=now;S.dq[k]=1}}
+  saveLocal();flush();showStatus()
+}
+function setLb(){S.lb=Date.now();S.mu=S.lb;S.dq.meta=1;saveLocal();flush()}
+function findDoc(k){var id=k.slice(2);if(k[0]=="f")return S.folders.filter(function(f){return f.id==id})[0];return S.sets.filter(function(s){return s.id==id})[0]}
+function cloudBody(k){
+  if(k=="meta")return{k:"m",lb:S.lb||0,u:S.mu||0};
+  if(S.del[k])return{k:"x",u:S.del[k]};
+  var o=findDoc(k);if(!o)return null;
+  return k[0]=="f"?{k:"f",name:o.name,u:o.u}:{k:"s",name:o.name,fid:o.fid||null,cards:o.cards,u:o.u}
+}
+async function flush(){
+  if(!CL.ready||busy)return;busy=true;showStatus();
+  try{
+    while(true){
+      var ks=Object.keys(S.dq);if(!ks.length)break;
+      var k=ks[0],body=cloudBody(k);
+      if(!body){delete S.dq[k];continue}
+      var sent=JSON.stringify(body);
+      try{await CL.col.doc(k).set(body)}
+      catch(e){
+        var code=e&&e.code;
+        if(code=="invalid_argument"||code=="quota_exceeded"){
+          delete S.dq[k];CL.state="err";
+          CL.msg=code=="quota_exceeded"?"Der Speicher im Claude-Konto ist voll. Lösche alte Sets.":"Ein Lernset ist zu groß zum Speichern im Claude-Konto. Teile es in kleinere Sets auf.";
+          continue}
+        CL.state="retry";break
+      }
+      if(JSON.stringify(cloudBody(k))===sent){delete S.dq[k];if(S.del[k])delete S.del[k]}
+      if(CL.state=="retry")CL.state="ok";
+    }
+  }finally{busy=false;saveLocal();showStatus();
+    if(Object.keys(S.dq).length&&CL.state=="retry"){clearTimeout(retryT);retryT=setTimeout(flush,20000)}}
+}
+window.addEventListener("online",function(){flush()});
+function applyCloud(k,b){
+  var id=k.slice(2),o=findDoc(k);
+  if(k[0]=="f"){if(o){o.name=b.name;o.u=b.u}else S.folders.push({id:id,name:b.name,u:b.u})}
+  else{var cards=JSON.parse(JSON.stringify(b.cards||[]));
+    if(o){o.name=b.name;o.fid=b.fid||null;o.cards=cards;o.u=b.u}else S.sets.push({id:id,name:b.name,fid:b.fid||null,cards:cards,u:b.u})}
+}
+function removeLocal(k){var id=k.slice(2);
+  if(k[0]=="f")S.folders=S.folders.filter(function(f){return f.id!=id});
+  else S.sets=S.sets.filter(function(s){return s.id!=id})}
+function merge(docs,first){
+  var seen={},ch=false;
+  docs.forEach(function(d){
+    var k=d.id,b=d.data();seen[k]=1;if(!b)return;var cu=b.u||0;
+    if(k=="meta"){if(cu>(S.mu||0)){S.lb=b.lb;S.mu=cu;ch=true}else if((S.mu||0)>cu)S.dq.meta=1;return}
+    if(k.slice(0,2)!="f_"&&k.slice(0,2)!="s_")return;
+    var o=findDoc(k),lu=o?(o.u||0):(S.del[k]||0);
+    if(cu>lu){if(b.k=="x"){if(o)removeLocal(k)}else applyCloud(k,b);delete S.del[k];delete S.dq[k];ch=true}
+    else if(lu>cu)S.dq[k]=1;
+  });
+  if(first){
+    var m=docsNow();for(var k in m)if(!seen[k])S.dq[k]=1;
+    for(var t in S.del)if(!seen[t]){delete S.del[t];delete S.dq[t]}
+    if(S.lb&&!seen.meta){S.mu=S.mu||S.lb;S.dq.meta=1}
+  }
+  initPJ();saveLocal();return ch
+}
+function canApply(){return V.v=="home"||V.v=="folder"}
+function maybeApply(){
+  if(!PENDING||!canApply())return;var p=PENDING;PENDING=null;
+  var ch=merge(p.docs,p.first);
+  if(p.first){CL.ready=true;CL.state="ok";ch=true}
+  if(V.v=="folder"&&!S.folders.filter(function(f){return f.id==V.id}).length){PF=null;V={v:"home"}}
+  if(ch)render();flush();showStatus()
+}
+function showStatus(){
+  var el=document.getElementById("st"),cls="",tx="";
+  var n=Object.keys(S.dq).length;
+  if(CL.state=="local"){cls="";tx="Nur auf diesem Gerät gespeichert"}
+  else if(CL.state=="conn"){cls="wait";tx="Verbinde mit deinem Claude-Konto …"}
+  else if(CL.state=="offline"){cls="wait";tx="Keine Verbindung zum Claude-Konto. Änderungen bleiben auf dem Gerät und werden später gespeichert."}
+  else if(CL.state=="err"){cls="bad";tx=CL.msg}
+  else if(CL.state=="retry"){cls="wait";tx="Speichern fehlgeschlagen, neuer Versuch folgt ("+n+" offen)"}
+  else if(n||busy){cls="wait";tx="Wird im Claude-Konto gespeichert …"}
+  else{cls="ok";tx="Im Claude-Konto gespeichert"}
+  el.className="st "+cls;el.innerHTML="<i></i><span></span>";el.lastChild.textContent=tx;
+}
+(function(){
+  if(!(window.claude&&typeof window.claude.use=="function")){CL.state="local";showStatus();return}
+  CL.state="conn";showStatus();
+  var tm=setTimeout(function(){if(!CL.ready){CL.state="offline";showStatus()}},10000);
+  Promise.all([window.claude.use("db"),window.claude.use("user")]).then(async function(r){
+    var db=r[0],us=r[1],id=null;
+    try{id=us?await us.id():null}catch(e){}
+    if(!db||!id){clearTimeout(tm);CL.state="local";showStatus();return}
+    CL.col=db.collection("data/users/"+id);
+    CL.col.onSnapshot(function(snap){
+      if(!CL.ready&&snap.metadata.fromCache)return;
+      clearTimeout(tm);
+      PENDING={docs:snap.docs,first:!CL.ready||(PENDING&&PENDING.first)};
+      if(CL.state=="offline"||CL.state=="conn")CL.state="wait";
+      maybeApply();
+    },function(e){clearTimeout(tm);CL.state="err";CL.msg="Das Claude-Konto ist gerade nicht erreichbar. Deine Karten bleiben auf diesem Gerät gespeichert.";showStatus()});
+  },function(){clearTimeout(tm);CL.state="local";showStatus()});
+})();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(x){}
+
+/* ---------- Spaced Repetition ---------- */
+var SS={},PER=15;
+function ss(c){return SS[c.id]||(SS[c.id]={gut:0,pend:null})}
+function dueIn(n){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+n);return d.getTime()}
+function calcReview(c,g){
+  var e=c.ease,i=c.int;
+  if(g==1)return{ease:Math.max(1.3,e-.2),int:1,reps:1};
+  if(g==2)return{ease:Math.max(1.3,e-.15),int:Math.max(1,Math.round(i*.6)),reps:c.reps};
+  if(g==3)return{ease:e,int:c.reps<=1?3:Math.round(i*e),reps:c.reps+1};
+  return{ease:e+.15,int:c.reps<=1?6:Math.max(i+2,Math.round(i*e*1.3)),reps:c.reps+1}
+}
+function fmtD(d){return d>=30?Math.round(d/30)+" Mon.":d+(d==1?" Tag":" Tage")}
+function prev(c,g){
+  var s=ss(c);
+  if(g==1)return"nach 4 Karten";
+  if(g==2)return"am Ende";
+  if(c.reps==0){if(g==4)return"in 3 Tagen";return s.gut>=1?"morgen":"noch 1× gut"}
+  return fmtD((s.pend&&g>=3)?s.pend.int:calcReview(c,g).int)
+}
+function grade(c,g){
+  var s=ss(c),st=null;
+  if(c.reps==0){
+    if(g==4)st={ease:c.ease,int:3,reps:1};
+    else if(g==3){s.gut++;if(s.gut>=2)st={ease:c.ease,int:1,reps:1}}
+    else if(g==1)s.gut=0;
+  }else{
+    if(g==1||(g==2&&!s.pend))s.pend=calcReview(c,g);
+    if(g>=3){if(!s.pend)s.pend=calcReview(c,g);st=s.pend}
+  }
+  if(st){c.ease=st.ease;c.int=st.int;c.reps=st.reps;c.due=dueIn(st.int);c.seen=true;done++;save()}
+  else if(g==1)Q.splice(Math.min(4,Q.length),0,c);
+  else Q.push(c);
+  next()
+}
+function stats(s){var n=0,f=0,now=Date.now();s.cards.forEach(function(c){if(c.reps==0)n++;else if(c.due<=now)f++});return{n:n,f:f,t:s.cards.length}}
+function getFolder(id){return S.folders.filter(function(f){return f.id==id})[0]}
+function getSet(){if(V.fol){var f=getFolder(V.fol);return{id:f.id,name:f.name,cards:[].concat.apply([],S.sets.filter(function(s){return s.fid==f.id}).map(function(s){return s.cards}))}}return S.sets.filter(function(s){return s.id==V.id})[0]}
+function newCard(f,b){return{id:uid(),f:f,b:b,ease:2.5,int:0,reps:0,due:0,seen:false}}
+
+function parse(txt){
+  var out=[];txt=txt.trim();
+  if(txt[0]=="["){try{JSON.parse(txt).forEach(function(o){var f=o.front||o.frage||o.question||o.q,b=o.back||o.antwort||o.answer||o.a;if(f&&b)out.push([f,b])});return out}catch(e){}}
+  txt.split(/\n+/).forEach(function(l){
+    if(/^\s*#/.test(l))return;
+    l=l.replace(/^\s*(\d+[.)]|[-*•])\s+/,"");
+    var m=l.match(/^(.+?)(\t|;| \| | – )(.+)$/);
+    if(m&&m[1].trim()&&m[3].trim())out.push([m[1].trim(),m[3].trim()])
+  });return out}
+
+/* ---------- Ansichten ---------- */
+function backupJSON(){return JSON.stringify({folders:S.folders,sets:S.sets,lb:S.lb||0})}
+function render(){
+  var a=document.getElementById("app"),h="";
+  if(V.v=="home"){
+    h+="<h1>Karteikarten</h1>";
+    if(!S.sets.length&&!S.folders.length)h+='<div class="card mut">Noch keine Karten. Tippe unten auf „Karten einfügen“, um dein erstes Set zu erstellen.</div>';
+    if(CL.state=="local"&&S.sets.length&&(!S.lb||Date.now()-S.lb>7*DAY))h+='<div class="card" style="border-color:var(--r2)"><b>Sicherung empfohlen</b><p class="mut">'+(S.lb?'Letzte Sicherung vor '+Math.floor((Date.now()-S.lb)/DAY)+' Tagen.':'Du hast noch keine Sicherung gemacht.')+' Diese Version speichert nur auf dem Gerät.</p><button class="p" data-a="bk">Jetzt sichern</button></div>';
+    S.folders.forEach(function(f){h+=folderHtml(f)});
+    S.sets.filter(function(s){return !s.fid||!getFolder(s.fid)}).forEach(function(s){h+=setCardHtml(s)});
+    h+='<button class="big p" data-a="imp" data-id="">Karten einfügen / neues Set</button>';
+    h+='<div class="card" style="margin-top:12px"><h2>Neues Thema</h2><p class="mut">Ein Thema ist ein Überbegriff, der mehrere Lernsets (Kapitel) bündelt.</p><input id="fn" placeholder="z. B. Neonatologie"><button class="big" data-a="newf">Thema anlegen</button></div>';
+    h+='<button class="big" style="margin-top:12px" data-a="bk">Sicherung / Daten übertragen</button>';
+  }
+  if(V.v=="imp"){
+    h+='<button class="back" data-a="home">← Zurück</button><h1>Karten einfügen</h1>';
+    if(PACK.length){var pc=PACK.reduce(function(n,p){return n+parse(p[1]).length},0);
+      h+='<div class="card"><h2>Fertige Karten</h2><p class="mut">Neonatologie: '+PACK.length+' Kapitel mit '+pc+' Karten, als eigenes Thema.</p><button class="big" data-a="pack">Neonatologie hinzufügen</button><p id="pmsg" class="mut"></p></div>'}
+    h+='<div class="card"><h2>1. Karten von einer KI erstellen</h2><p class="mut">Kopiere diese Vorlage in deine KI und ersetze [THEMA]:</p><pre>'+esc(PROMPT)+'</pre><button data-a="copy">Vorlage kopieren</button></div>'+
+    '<div class="card"><h2>2. Ergebnis hier einfügen</h2><p class="mut">Eine Karte pro Zeile: Frage;Antwort (auch Tab, | oder JSON werden erkannt). Zeilen mit # werden übersprungen.</p>'+
+    '<textarea id="txt" placeholder="Hauptstadt von Frankreich;Paris"></textarea><label class="mut">Oder Textdatei laden (.txt)</label><input type="file" id="impfile" accept=".txt,.csv,text/plain">'+
+    '<label class="mut">Lernset</label><select id="tgt"><option value="">Neues Set erstellen</option>'+S.sets.map(function(s){var fn=s.fid&&getFolder(s.fid);return'<option value="'+s.id+'"'+(s.id==V.id?" selected":"")+'>'+(fn?esc(fn.name)+' › ':'')+esc(s.name)+'</option>'}).join("")+'</select>'+
+    '<input id="nm" placeholder="Name des neuen Sets">'+'<label class="mut">Thema (Überbegriff)</label><select id="tf"><option value="">Kein Thema</option>'+S.folders.map(function(f){return'<option value="'+f.id+'"'+(f.id==PF?" selected":"")+'>'+esc(f.name)+'</option>'}).join("")+'</select>'+
+    '<button class="big p" data-a="doimp">Hinzufügen</button><p id="msg" class="mut"></p></div>';
+  }
+  if(V.v=="study"){
+    var s=getSet();
+    h+='<button class="back" data-a="home">← Beenden</button>';
+    if(!cur){h+='<div class="card" style="text-align:center"><h2>Einheit geschafft!</h2>'+(function(){var t=stats(s),m=t.f+t.n;return m>0?'<p class="mut">In „'+esc(s.name)+'“ sind noch '+m+' Karten offen (fällig '+t.f+', neu '+t.n+').</p><button class="p big" data-a="'+(V.fol?"studyf":"study")+'" data-id="'+s.id+'" style="margin-bottom:8px">Nächste Einheit ('+Math.min(PER,m)+' Karten)</button>':'<p class="mut">Für „'+esc(s.name)+'“ ist heute nichts mehr offen.</p>'})()+'<button class="big" data-a="home">Zur Übersicht</button></div>'}
+    else{
+      h+='<div class="mut">'+esc(s.name)+' · noch '+Q.length+'</div><div class="bar"><i style="width:'+(total?Math.round(done/total*100):0)+'%"></i></div>'+
+      '<div class="card flash" data-a="show"><div>'+esc(cur.f)+'</div>'+(shown?'<div class="a">'+esc(cur.b)+'</div>':'<div class="mut" style="font-size:14px;margin-top:20px">Tippen, um die Antwort zu zeigen</div>')+'</div>';
+      if(shown){h+='<div class="grades">'+[["Schlecht",1],["Okay",2],["Gut",3],["Perfekt",4]].map(function(x){return'<button class="g'+x[1]+'" data-a="grade" data-g="'+x[1]+'">'+x[0]+'<small>'+prev(cur,x[1])+'</small></button>'}).join("")+'</div>'}
+    }
+  }
+  if(V.v=="bk"){h+='<button class="back" data-a="top">← Zurück</button><h1>Sicherung</h1><div class="card"><h2>Karten sichern</h2><p class="mut">Alle Themen, Sets und Lernfortschritte als Text. Damit überträgst du deine Karten in eine andere Version der App, zum Beispiel in die Offline-App.</p><textarea id="bkout" readonly style="min-height:90px">'+esc(backupJSON())+'</textarea><button class="p big" data-a="bkcopy">Text kopieren</button><button class="big" style="margin-top:8px" data-a="bkdl">Als Datei speichern</button><p id="bkcm" class="mut"></p></div><div class="card"><h2>Sicherung einspielen</h2><p class="mut">Datei wählen oder den kopierten Text einfügen. Sets mit gleicher Kennung werden ersetzt, alles andere bleibt erhalten.</p><input type="file" id="bkfile" accept=".json,application/json"><textarea id="bkin" placeholder="Sicherungstext hier einfügen" style="min-height:90px"></textarea><button class="big" data-a="bkload">Einspielen</button><p id="bkmsg" class="mut"></p></div>'}
+  if(V.v=="exp"){h+='<button class="back" data-a="expback">← Zurück</button><h1>Exportieren</h1><div class="card"><h2>'+esc(EX.name)+'</h2><p class="mut">Kopiere den Text und füge ihn in eine Notiz-App ein. Oder speichere ihn als Datei, falls dein Gerät das erlaubt.</p><textarea id="exout" readonly style="min-height:160px">'+esc(EX.txt)+'</textarea><button class="p big" data-a="excopy">Text kopieren</button><button class="big" style="margin-top:8px" data-a="exfile">Als Datei speichern</button><p class="mut" id="exmsg"></p></div>'}
+  if(V.v=="folder"){var fo=getFolder(V.id),fs=S.sets.filter(function(s){return s.fid==fo.id}),ft=stats({cards:[].concat.apply([],fs.map(function(s){return s.cards}))});
+    h+='<button class="back" data-a="top">← Alle Themen</button><h1>'+esc(fo.name)+'</h1><div class="row" style="margin-bottom:6px"><input id="rnf" value="'+esc(fo.name)+'" style="margin:0;flex:1;min-width:0"><button data-a="rnfol">Umbenennen</button></div><div class="row" style="margin-bottom:10px"><button data-a="expf">Thema exportieren</button></div><div class="badges"><span>Neu '+ft.n+'</span><span>Fällig '+ft.f+'</span><span>Gesamt '+ft.t+'</span></div><button class="big p" style="margin:14px 0" data-a="studyf" data-id="'+fo.id+'">Alle Kapitel lernen</button>';
+    if(!fs.length)h+='<div class="card mut">Noch keine Kapitel. Füge unten Karten als neues Kapitel ein.</div>';
+    fs.forEach(function(s){h+=setCardHtml(s)});
+    h+='<button class="big" data-a="imp" data-id="">+ Neues Kapitel / Karten einfügen</button>'}
+  if(V.v=="list"){var s0=getSet();h+='<button class="back" data-a="home">← Zurück</button><h1>'+esc(s0.name)+'</h1><div class="row" style="margin-bottom:6px"><input id="rn" value="'+esc(s0.name)+'" style="margin:0;flex:1;min-width:0"><button data-a="rnset">Umbenennen</button></div><div class="row" style="margin-bottom:10px;flex-wrap:wrap"><button data-a="exps">Set exportieren</button><button data-a="expst">Als Text exportieren</button></div><p class="mut">'+s0.cards.length+' Karten. Tippe auf eine Karte, um die Antwort zu sehen.</p>'+(S.folders.length?'<label class="mut">Thema</label><select id="mv"><option value="">Kein Thema</option>'+S.folders.map(function(f){return'<option value="'+f.id+'"'+(f.id==s0.fid?" selected":"")+'>'+esc(f.name)+'</option>'}).join("")+'</select>':'')+'<input id="q" placeholder="Karten durchsuchen" value="'+esc(V.q||"")+'"><div id="lst"></div>'}
+  a.innerHTML=h;
+  if(V.v=="list")renderList();
+}
+function renderList(){
+  var s=getSet(),q=(V.q||"").toLowerCase(),h="",now=Date.now();
+  s.cards.forEach(function(c,i){
+    if(q&&(c.f+" "+c.b).toLowerCase().indexOf(q)<0)return;
+    var open=V.o==c.id,st=c.reps==0?"Neu":(c.due<=now?"Fällig":"Nächste Abfrage "+new Date(c.due).toLocaleDateString("de-DE"));
+    if(V.e==c.id){h+='<div class="card"><label class="mut">Frage</label><textarea id="ef" style="min-height:70px">'+esc(c.f)+'</textarea><label class="mut">Antwort</label><textarea id="eb" style="min-height:90px">'+esc(c.b)+'</textarea><div class="row"><button class="p" style="flex:1" data-a="esave" data-id="'+c.id+'">Speichern</button><button data-a="ecancel">Abbrechen</button></div></div>';return}
+    if(V.mv==c.id){var opts=S.sets.filter(function(x){return x.id!=s.id}).map(function(x){var fn=x.fid&&getFolder(x.fid);return'<option value="'+x.id+'">'+(fn?esc(fn.name)+' › ':'')+esc(x.name)+'</option>'}).join("");h+='<div class="card"><b>Karte verschieben</b><p class="mut">'+esc(c.f)+'</p>'+(opts?'<label class="mut">Ziel-Lernset (Thema › Set)</label><select id="mt">'+opts+'</select><div class="row"><button class="p" style="flex:1" data-a="mvgo" data-id="'+c.id+'">Verschieben</button><button data-a="mvcancel">Abbrechen</button></div>':'<p class="mut">Es gibt noch kein anderes Lernset.</p><button data-a="mvcancel">Zurück</button>')+'</div>';return}
+    h+='<div class="card" data-a="tog" data-id="'+c.id+'"><b>'+(i+1)+'. '+esc(c.f)+'</b>'+(open?'<div style="color:var(--ac);margin:8px 0">'+esc(c.b)+'</div>':'')+'<div class="row mut" style="margin-top:6px;flex-wrap:wrap"><span>'+st+'</span>'+(open?'<span><button data-a="edit" data-id="'+c.id+'">Bearbeiten</button> <button data-a="mvc" data-id="'+c.id+'">Verschieben</button> <button class="d" data-a="delc" data-id="'+c.id+'">Löschen</button></span>':'')+'</div></div>'});
+  document.getElementById("lst").innerHTML=h||'<div class="card mut">Keine Karten gefunden.</div>';
+}
+document.addEventListener("input",function(e){if(e.target.id=="q"){V.q=e.target.value;renderList()}});
+var PF=null;
+function goBack(){V=PF&&getFolder(PF)?{v:"folder",id:PF}:{v:"home"};render();maybeApply()}
+function setCardHtml(s){var st=stats(s);return'<div class="card"><h2>'+esc(s.name)+'</h2><div class="badges"><span>Neu '+st.n+'</span><span>Fällig '+st.f+'</span><span>Gesamt '+st.t+'</span></div><div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="p" style="flex:1" data-a="study" data-id="'+s.id+'">Lernen</button><button data-a="list" data-id="'+s.id+'">Karten ansehen</button><button data-a="imp" data-id="'+s.id+'">+ Karten</button><button class="d" data-a="del" data-id="'+s.id+'">Löschen</button></div></div>'}
+function folderHtml(f){var fs=S.sets.filter(function(s){return s.fid==f.id}),t=stats({cards:[].concat.apply([],fs.map(function(s){return s.cards}))});return'<div class="card"><h2>📁 '+esc(f.name)+'</h2><div class="mut">'+fs.length+' Kapitel</div><div class="badges"><span>Neu '+t.n+'</span><span>Fällig '+t.f+'</span><span>Gesamt '+t.t+'</span></div><div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="p" style="flex:1" data-a="openf" data-id="'+f.id+'">Öffnen</button><button data-a="studyf" data-id="'+f.id+'">Alle lernen</button><button class="d" data-a="delf" data-id="'+f.id+'">Löschen</button></div></div>'}
+document.addEventListener("change",function(e){if(e.target.id=="mv"){var s=getSet();s.fid=e.target.value||null;save()}});
+function bkLoad(txt){var m=document.getElementById("bkmsg");try{var d=JSON.parse(txt.trim());if(!d||!Array.isArray(d.sets))throw 0;(d.folders||[]).forEach(function(f){if(!getFolder(f.id))S.folders.push({id:f.id,name:f.name})});d.sets.forEach(function(s){var c={id:s.id,name:s.name,fid:s.fid||null,cards:s.cards||[]};var i=S.sets.findIndex(function(x){return x.id==s.id});if(i<0)S.sets.push(c);else S.sets[i]=c});save();m.textContent="Fertig: "+d.sets.length+" Sets eingespielt. Du findest sie auf der Startseite."}catch(x){m.textContent="Das ist keine gültige Sicherung."}}
+document.addEventListener("change",function(e){if(e.target.id=="bkfile"){var fl=e.target.files[0];if(fl){var r=new FileReader();r.onload=function(){bkLoad(r.result)};r.readAsText(fl)}}});
+var EX=null;
+function showExp(name,txt,type){EX={name:name,txt:txt,type:type,prev:V};V={v:"exp"};render()}
+var DL=null;if(window.claude&&typeof window.claude.use=="function")window.claude.use("downloads").then(function(d){DL=d},function(){});
+function saveFile(name,txt,type){name=name.split("").filter(function(ch){return '/:*?"<>|'.indexOf(ch)<0}).join("").trim()||"Karteikarten";
+  if(DL){DL.save({filename:name,data:new Blob([txt],{type:type})}).catch(function(){});return}
+  var f=null;try{f=new File([txt],name,{type:type})}catch(x){}
+  if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(function(){});return}
+  try{var u=URL.createObjectURL(new Blob([txt],{type:type})),l=document.createElement("a");l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove()}catch(x){}}
+function copyFrom(id,msgId){var o=document.getElementById(id),m=document.getElementById(msgId);o.select();var fb=function(){m.textContent="Text ist markiert. Tippe lange darauf und wähle Kopieren."};try{navigator.clipboard.writeText(o.value).then(function(){m.textContent="Kopiert. Füge den Text jetzt in eine Notiz-App ein."},fb)}catch(x){fb()}}
+document.addEventListener("change",function(e){if(e.target.id=="impfile"){var f2=e.target.files[0];if(f2){var r2=new FileReader();r2.onload=function(){document.getElementById("txt").value=r2.result};r2.readAsText(f2)}}});
+function startStudy(id,fol){
+  V={v:"study",id:id,fol:fol};SS={};var s=getSet(),now=Date.now();
+  var rev=s.cards.filter(function(c){return c.reps>0&&c.due<=now}).sort(function(a,b){return a.due-b.due});
+  var nw=s.cards.filter(function(c){return c.reps==0});
+  Q=rev.slice(0,PER);Q=Q.concat(nw.slice(0,PER-Q.length));
+  Q.sort(function(){return Math.random()-.5});
+  total=Q.length;done=0;next()
+}
+function next(){cur=Q.shift()||null;shown=false;render()}
+function addPack(){
+  var f={id:uid(),name:"Neonatologie"};S.folders.push(f);
+  PACK.forEach(function(p){S.sets.push({id:uid(),name:p[0],fid:f.id,cards:parse(p[1]).map(function(c){return newCard(c[0],c[1])})})});
+  save();PF=f.id;V={v:"folder",id:f.id};render()
+}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-a]");if(!t)return;var a=t.dataset.a;
+  if(a=="bk"){V={v:"bk"};render()}
+  if(a=="bkdl"){setLb();saveFile("karteikarten-sicherung.json",backupJSON(),"application/json");document.getElementById("bkcm").textContent="Falls nichts passiert, nutze Text kopieren."}
+  if(a=="bkcopy"){setLb();copyFrom("bkout","bkcm")}
+  if(a=="bkload")bkLoad(document.getElementById("bkin").value);
+  if(a=="home")goBack();
+  if(a=="top"){PF=null;V={v:"home"};render();maybeApply()}
+  if(a=="openf"){PF=t.dataset.id;V={v:"folder",id:PF};render()}
+  if(a=="studyf")startStudy(t.dataset.id,t.dataset.id);
+  if(a=="newf"){var fnm=document.getElementById("fn").value.trim();if(fnm){S.folders.push({id:uid(),name:fnm});save();render()}}
+  if(a=="delf"){if(t.dataset.sure){S.sets=S.sets.filter(function(s){return s.fid!=t.dataset.id});S.folders=S.folders.filter(function(f){return f.id!=t.dataset.id});save();render()}else{t.dataset.sure=1;t.textContent="Thema samt Karten löschen?"}}
+  if(a=="list"){V={v:"list",id:t.dataset.id,q:"",o:null};render()}
+  if(a=="tog"){V.o=V.o==t.dataset.id?null:t.dataset.id;renderList()}
+  if(a=="edit"){V.e=t.dataset.id;renderList()}
+  if(a=="mvc"){V.mv=t.dataset.id;renderList()}
+  if(a=="mvcancel"){V.mv=null;renderList()}
+  if(a=="mvgo"){var cs=getSet(),ts=S.sets.filter(function(x){return x.id==document.getElementById("mt").value})[0],ci=cs.cards.findIndex(function(c){return c.id==t.dataset.id});if(ts&&ci>=0){ts.cards.push(cs.cards.splice(ci,1)[0]);save();V.mv=null;V.o=null;render()}}
+  if(a=="rnset"){var rn=document.getElementById("rn").value.trim();if(rn){getSet().name=rn;save();render()}}
+  if(a=="rnfol"){var rf=document.getElementById("rnf").value.trim();if(rf){getFolder(V.id).name=rf;save();render()}}
+  if(a=="expback"){V=EX.prev;render()}
+  if(a=="excopy")copyFrom("exout","exmsg");
+  if(a=="exfile"){saveFile(EX.name,EX.txt,EX.type);document.getElementById("exmsg").textContent="Falls nichts passiert, nutze Text kopieren."}
+  if(a=="exps"){var es=getSet(),ef0=es.fid&&getFolder(es.fid);showExp(es.name+".json",JSON.stringify({folders:ef0?[{id:ef0.id,name:ef0.name}]:[],sets:[{id:es.id,name:es.name,fid:es.fid||null,cards:es.cards}]}),"application/json")}
+  if(a=="expst"){var et=getSet();showExp(et.name+".txt",et.cards.map(function(c){return c.f.split(";").join(",").split("\n").join(" ")+";"+c.b.split("\n").join(" ")}).join("\n"),"text/plain")}
+  if(a=="expf"){var ef=getFolder(V.id);showExp(ef.name+".json",JSON.stringify({folders:[{id:ef.id,name:ef.name}],sets:S.sets.filter(function(s){return s.fid==ef.id}).map(function(s){return{id:s.id,name:s.name,fid:s.fid,cards:s.cards}})}),"application/json")}
+  if(a=="ecancel"){V.e=null;renderList()}
+  if(a=="esave"){var ec=getSet().cards.filter(function(c){return c.id==t.dataset.id})[0],nf=document.getElementById("ef").value.trim(),nb=document.getElementById("eb").value.trim();if(ec&&nf&&nb){ec.f=nf;ec.b=nb;save();V.e=null;renderList()}}
+  if(a=="delc"){if(t.dataset.sure){var ls=getSet();ls.cards=ls.cards.filter(function(c){return c.id!=t.dataset.id});save();V.o=null;render()}else{t.dataset.sure=1;t.textContent="Sicher?"}}
+  if(a=="imp"){V={v:"imp",id:t.dataset.id||null};render()}
+  if(a=="study")startStudy(t.dataset.id);
+  if(a=="show"&&!shown){shown=true;render()}
+  if(a=="grade")grade(cur,+t.dataset.g);
+  if(a=="del"){if(t.dataset.sure){S.sets=S.sets.filter(function(s){return s.id!=t.dataset.id});save();render()}else{t.dataset.sure=1;t.textContent="Sicher?"}}
+  if(a=="copy"){var ok=false;try{navigator.clipboard.writeText(PROMPT).then(function(){t.textContent="Kopiert ✓"});ok=true}catch(x){}if(!ok)t.textContent="Text oben markieren und kopieren"}
+  if(a=="pack"){if(!t.dataset.sure&&S.folders.some(function(f){return f.name=="Neonatologie"})){t.dataset.sure=1;t.textContent="Thema existiert schon. Trotzdem nochmal hinzufügen?";return}addPack()}
+  if(a=="doimp"){
+    var cards=parse(document.getElementById("txt").value),m=document.getElementById("msg");
+    if(!cards.length){m.textContent="Keine Karten erkannt. Format: Frage;Antwort, eine pro Zeile.";return}
+    var tg=document.getElementById("tgt").value,set;
+    if(tg)set=S.sets.filter(function(s){return s.id==tg})[0];
+    else{var nm=document.getElementById("nm").value.trim();if(!nm){m.textContent="Bitte gib dem neuen Set einen Namen.";return}set={id:uid(),name:nm,fid:document.getElementById("tf").value||null,cards:[]};S.sets.push(set)}
+    cards.forEach(function(c){set.cards.push(newCard(c[0],c[1]))});
+    save();goBack()}
+});
+render();showStatus();
+</script>
+<script>if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
+</body>
+</html>
